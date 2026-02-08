@@ -59,15 +59,17 @@
   },
   "files": [
     ".claude/",
-    "mcp/",
     "docs/",
     ".github/",
     "switch-mcp.sh",
     "CLAUDE.md",
     "README.md",
+    "README.ru.md",
     "LICENSE",
     ".env.example",
     ".gitignore",
+    ".mcp.json",
+    ".mcp.example.json",
     "postinstall.js",
     "index.js"
   ],

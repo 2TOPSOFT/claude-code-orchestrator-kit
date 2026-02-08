@@ -25,7 +25,7 @@ function checkInstallation() {
     '.claude/agents',
     '.claude/commands',
     '.claude/skills',
-    'mcp',
+    '.mcp.json',
     'CLAUDE.md',
     'README.md',
   ];
