@@ -232,3 +232,10 @@ Run `/beads-init` to set up Beads in this project.
 See `.claude/docs/beads-quickstart.md` for full reference.
 
 ---
+
+## Active Technologies
+- TypeScript 5.9 (strict mode, no `any`) + React 19 (peer), @dnd-kit/core v8, date-fns v4, @tanstack/virtual v3 (001-gantt-chart-component)
+- N/A (stateless component library) (001-gantt-chart-component)
+
+## Recent Changes
+- 001-gantt-chart-component: Added TypeScript 5.9 (strict mode, no `any`) + React 19 (peer), @dnd-kit/core v8, date-fns v4, @tanstack/virtual v3
