@@ -109,6 +109,24 @@ The chart interface language (date formats, month names, ARIA labels) switches b
 
 ---
 
+### User Story 8 — Schedule Planning from Source Entities (Priority: P1)
+
+A dispatcher loads a list of work packages (or flight legs, or any other domain entity) into the source panel alongside the Gantt timeline. Each entity has a planned time in the source system. The dispatcher drags entities from the list onto the timeline — placing them into specific slots or free time — adjusting the scheduled time. The planned time on the chart changes as items are repositioned. When satisfied, the consumer application commits the result as real work orders.
+
+**Why this priority**: This is the primary scheduling workflow the Gantt is built for in Aviastra systems. It transforms the chart from a read-only viewer into an active planning tool.
+
+**Independent Test**: Pass `sourceItems` with 3 work packages and a `slots` array with 2 slots. Drag one work package onto a slot; verify `onTaskCreate(sourceItem, droppedAt)` fires with the correct slot time and source entity reference.
+
+**Acceptance Scenarios**:
+
+1. **Given** `sourceItems` contains work packages with planned dates, **When** rendered, **Then** each source item is visible in the source panel with its label rendered via `renderSourceItem`.
+2. **Given** a source item is dragged from the panel onto a timeline slot, **When** dropped, **Then** `onTaskCreate` is called with the source entity and the target date matching the slot's time.
+3. **Given** a task created from a source entity is rendered on the timeline, **When** the user drags it to a different position, **Then** `onTaskChange` is called with the updated dates; the link to the source entity is preserved in `metadata`.
+4. **Given** the consumer has not yet committed a planned task, **When** it is displayed, **Then** it is visually distinguishable from committed (real) tasks (e.g., dashed border or different opacity).
+5. **Given** a source item has already been placed on the timeline, **When** rendered in the source panel, **Then** it is marked as scheduled (e.g., greyed out or badged).
+
+---
+
 ### User Story 7 — Theming via CSS Custom Properties (Priority: P3)
 
 A developer customises colors, bar height, and font sizes by overriding CSS custom properties. No library source changes are needed to match host application brand guidelines.
@@ -133,6 +151,8 @@ A developer customises colors, bar height, and font sizes by overriding CSS cust
 - What happens when `dependencies` form a circular reference (A → B → A)? → Connectors are drawn as declared; detecting circular chains is the consumer's responsibility.
 - What happens when `onTaskChange` is absent but `readonly: false`? → Drag interactions are silently ignored.
 - What happens if `tasks` prop is omitted? → Defaults to empty array, empty state is shown.
+- What happens when a work package duration exceeds the slot's time bounds? → Determined by `slotConflictMode`: `'warn'` shows conflict highlight + fires `onSlotConflict`; `'block'` cancels the drop; `'allow'` ignores it.
+- What happens when `slotConflictMode: 'block'` and the user drops a task outside any slot? → Only applies to drops targeting a slot row; free-row drops are always allowed.
 
 ---
 
@@ -157,15 +177,26 @@ A developer customises colors, bar height, and font sizes by overriding CSS cust
 - **FR-015**: The component MUST accept `className` and `style` props applied to its root element.
 - **FR-016**: The component MUST render an accessible empty state when `tasks` is empty.
 - **FR-017**: The component MUST be consumable as both ESM and CommonJS without requiring build configuration changes in the host project.
+- **FR-018**: The component MUST accept a `slots` prop — an array of `GanttSlot` objects — and render each slot as a fixed, non-draggable time container on its designated timeline row, visually distinct from regular task bars.
+- **FR-019**: The component MUST accept a generic `sourceItems: T[]` prop representing external planning entities (work packages, flight schedules, or any consumer-defined type). These items are displayed in a source panel and can be dragged onto the timeline to create planned tasks.
+- **FR-020**: When a source item is dropped onto the timeline, the component MUST call `onTaskCreate(sourceItem, droppedAt)` with the original source entity and the target date/time, allowing the consumer to decide how to construct the task and when to commit it to a real object.
+- **FR-021**: The component MUST accept a `renderSourceItem(item)` render prop to control how each source entity appears in the source panel (supporting different entity types — work packages, flight legs, etc.).
+- **FR-022**: A task created from a source entity MUST retain a reference to its origin via the `metadata` field, enabling the consumer to track the relationship between planned tasks and source entities.
+- **FR-023**: The component MUST accept a `slotConflictMode` config prop with three values: `'warn'` (highlight conflict visually and call `onSlotConflict(task, slot)`, but allow placement), `'block'` (prevent the drop and return the item to the source panel), or `'allow'` (no conflict detection). Default value: `'warn'`.
+- **FR-024**: The component MUST call `onSlotConflict(task, slot)` when a task is placed in or moved to a time range that exceeds the slot's bounds and `slotConflictMode` is `'warn'`.
+- **FR-025**: A slot MUST support multiple concurrent work packages displayed as parallel rows within the slot's time container. The component MUST track temporal load per slot: if any individual package's time bounds exceed the slot boundaries, conflict detection applies per `slotConflictMode`.
+- **FR-026**: The component MUST apply a `data-status` HTML attribute to each task bar using the value of `GanttTask.status`. The component MUST expose CSS custom properties for each status variant (`--gantt-bar-color-planned`, `--gantt-bar-color-committed`, etc.) so consumers can style statuses without render props. The component provides sensible defaults (e.g., `planned` = dashed border + reduced opacity, `committed` = solid filled bar).
 
 ### Key Entities
 
-- **GanttTask**: A schedulable unit with unique `id`, display `name`, `start` date, `end` date, optional `progress` (0–100), optional `type` (`task` | `milestone` | `project`), optional `dependencies` (array of task IDs), optional `metadata` (arbitrary consumer data passed through render props).
-- **GanttConfig**: Display configuration controlling `viewMode`, `locale`, `readonly` flag, and `showProgress` toggle.
+- **GanttTask**: A schedulable unit with unique `id`, display `name`, `start` date, `end` date, optional `progress` (0–100), optional `type` (`task` | `milestone` | `project`), optional `status` (consumer-defined string, e.g. `'planned'` | `'committed'`; component applies it as `data-status` attribute for CSS targeting), optional `dependencies` (array of task IDs), optional `metadata` (arbitrary consumer data passed through render props; used to store reference to originating source entity).
+- **GanttConfig**: Display configuration controlling `viewMode`, `locale`, `readonly` flag, `showProgress` toggle, and `slotConflictMode` (`'warn'` | `'block'` | `'allow'`).
 - **GanttCallbacks**: Event handler map — `onTaskClick(task)`, `onTaskChange(task)`, `onTaskCreate(partialTask)`.
-- **GanttRenderProps**: Optional render overrides — `renderTaskBar(task, defaultProps)` and `renderSidebarRow(task, defaultProps)`.
+- **GanttRenderProps**: Optional render overrides — `renderTaskBar(task, defaultProps)`, `renderSidebarRow(task, defaultProps)`, and `renderSourceItem(item)` for entities in the source panel.
+- **SourceItem\<T\>**: A generic consumer-defined planning entity (work package, flight leg, maintenance order, etc.) with a planned time range and domain-specific metadata. The component is type-agnostic; the consumer provides the type parameter `T`.
 - **Timeline**: Scrollable canvas area where bars are drawn. Width determined by the date range of all tasks plus configurable padding.
 - **Sidebar**: Fixed-width left panel listing task names, aligned row-by-row with the timeline.
+- **GanttSlot**: An airport-allocated time window for a flight's arrival or departure operation. Rendered as a fixed, non-draggable container on the timeline row. Has `id`, `flightId`, `start`, `end`, `operation` (`arrival` | `departure`), and optional `metadata`. Work packages can be placed inside a slot; the slot itself cannot be moved by the user.
 
 ---
 
@@ -182,6 +213,21 @@ A developer customises colors, bar height, and font sizes by overriding CSS cust
 - **SC-007**: 100% of public props and render-prop signatures are covered by exported TypeScript types with no `any` escapes in public API.
 - **SC-008**: Each of the 8+ Storybook stories renders without errors and demonstrates a distinct, documented usage scenario.
 - **SC-009**: The component integrates into at least two different host applications using only prop changes and CSS variable overrides, with zero modifications to the library itself.
+- **SC-010**: A dispatcher can drag a work package from the source panel onto a slot and see the result reflected on the timeline within 100ms of mouse release.
+- **SC-011**: When `slotConflictMode: 'block'`, dropping an oversized work package onto a slot returns the item to the source panel with a visual conflict indicator — no partial state is left on the timeline.
+- **SC-012**: Tasks with `status: 'planned'` and `status: 'committed'` are visually distinguishable using only CSS custom property overrides, without any render prop customisation.
+
+---
+
+## Clarifications
+
+### Session 2026-02-17
+
+- Q: Что такое «слот» в контексте данного компонента? → A: Airport slot — фиксированное временное окно, выделенное аэропортом рейсу для операции прибытия или вылета в конкретную дату. Слот отображается как неизменяемый временной контейнер на таймлайне; работ-пакеты назначаются внутри него.
+- Q: Как визуально отличаются «плановая» и «реальная» задача? → A: Через поле `status` (строка) в `GanttTask` — консьюмер задаёт значения (`'planned'`, `'committed'` и любые свои). Компонент проставляет `data-status` атрибут на баре → стиль переопределяется через CSS custom properties (`--gantt-bar-color-planned`, `--gantt-bar-color-committed` и т.д.). Никакой логики «фиксации» внутри компонента — это ответственность консьюмера.
+- Q: Может ли несколько работ-пакетов занимать один слот одновременно? → A: Да. Несколько пакетов в одном слоте разрешены и отображаются параллельными строками. Компонент отслеживает временну́ю нагрузку: если совокупное или индивидуальное время пакетов выходит за границы слота, применяется `slotConflictMode`.
+- Q: Что происходит, когда работ-пакет не вписывается в слот по времени? → A: Поведение настраивается через `slotConflictMode`: `'warn'` — визуальная подсветка конфликта + вызов `onSlotConflict(task, slot)`, но размещение разрешено; `'block'` — drop запрещён, задача возвращается обратно; `'allow'` — конфликты игнорируются. По умолчанию `'warn'`.
+- Q: Как внешняя сущность (работ-пакет, рейс и т.д.) попадает на таймлайн? → A: Компонент принимает `sourceItems: T[]` (generic тип, консьюмер определяет структуру). Пользователь перетаскивает элемент из списка исходных сущностей на таймлайн — компонент вызывает `onTaskCreate(sourceItem, droppedAt)`. Сущность имеет плановое время, которое меняется при перемещении на Ганте. Консьюмер решает, когда «зафиксировать» плановую задачу в реальный объект.
 
 ---
 
